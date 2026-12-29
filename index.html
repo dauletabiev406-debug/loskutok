@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Лоскуток — примерочная для бумажных кукол</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6l24-2-2 24-22-1z' fill='%23f2b632'/%3E%3Cpath d='M8 10l16-1-1 15-15-1z' fill='none' stroke='%2317332b' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -54,6 +54,9 @@
       <h3 id="selName"></h3>
       <div class="size"><label>Ширина<input id="inW" inputmode="decimal"></label><label>Высота<input id="inH" inputmode="decimal"></label><span>см</span>
         <button id="ratio" data-act="ratio" title="Ширина и высота меняются вместе"></button></div>
+      <label class="sw" id="frameRow"><input type="checkbox" data-set="frame">Размер с полями картинки, как в Canva</label>
+      <p class="fact" id="frameFact"></p>
+      <button class="wide" id="natural" data-act="natural">Вернуть пропорции картинки</button>
       <p class="fact" id="fact"></p>
       <div class="acts">
         <button data-act="toTop" data-i="top" title="Выше всех"></button><button data-act="up" data-i="up1" title="На слой выше"></button><button data-act="down" data-i="dn1" title="На слой ниже"></button><button data-act="toBottom" data-i="bottom" title="Ниже всех"></button>
@@ -130,10 +133,10 @@
 <input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="room" accept="image/*" hidden>
 <input type="file" id="proj" accept=".json,.loskut" hidden>
-<script src="js/art.js?v=2"></script>
-<script src="js/warp.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
-<script src="js/export.js?v=2"></script>
-<script src="js/start.js?v=2"></script>
+<script src="js/art.js?v=3"></script>
+<script src="js/warp.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
+<script src="js/export.js?v=3"></script>
+<script src="js/start.js?v=3"></script>
 </body>
 </html>

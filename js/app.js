@@ -9,7 +9,7 @@ const num = s => parseFloat(String(s).replace(',', '.'));
 const assets = new Map();            // id → {id, kind, name, canvas, thumb, box?, sample?}
 const S = {
   looks: [], cur: null,
-  set: { theme: 'light', guides: true, magnet: false, contour: false, contourOut: true, offMm: 2, fast: false, ratio: true,
+  set: { theme: 'light', guides: true, magnet: false, contour: false, contourOut: true, offMm: 2, fast: false, ratio: true, frame: false,
     grab: 'point', soft: true, radius: 2.5, mirror: false, lines: true, ghost: 100, eraseMode: 'erase', brush: .6, feather: 20, tol: 40 },
 };
 let mode = 'move', prevMode = null, sel = new Set(), pts = new Set(), kind = 'cloth', sideTab = 'tool', picking = null;

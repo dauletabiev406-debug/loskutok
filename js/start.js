@@ -25,7 +25,7 @@ const loadImage = src => new Promise((ok, no) => { const i = new Image(), u = sr
 function toCanvas(im, cap = 2400) { const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, k = Math.min(1, cap / Math.max(w, h)), c = mkCanvas(w * k, h * k), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c; }
 async function unpackState(d) { for (const l of d.looks) l.items = (await Promise.all(l.items.map(async i => ({ ...i, erase: i.erase ? toCanvas(await loadImage(i.erase)) : null })))).filter(i => assets.has(i.asset)); S.looks = d.looks; S.cur = d.cur; Object.assign(S.set, d.set); }
 function putAsset(a) { const k = 120 / Math.max(a.canvas.width, a.canvas.height), t = mkCanvas(a.canvas.width * k, a.canvas.height * k), x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a.canvas, 0, 0, t.width, t.height); a.thumb = t.toDataURL(); assets.set(a.id, a); return a; }
-async function storeAsset(a) { putAsset(a); if (db) try { const blob = await canvasBlob(a.canvas); await tx('assets', 'readwrite', s => s.put({ id: a.id, kind: a.kind, name: a.name, blob })); } catch { toast('В браузере мало места, вещь не сохранится'); } }
+async function storeAsset(a) { putAsset(a); if (db) try { const blob = await canvasBlob(a.canvas); await tx('assets', 'readwrite', s => s.put({ id: a.id, kind: a.kind, name: a.name, pad: a.pad, blob })); } catch { toast('В браузере мало места, вещь не сохранится'); } }
 
 /* ---------- вещи на поле ---------- */
 function newItem(a, w, h, x, y, more) { return { id: uid(), asset: a.id, kind: a.kind, name: a.name, x, y, w, h, rot: 0, flip: false, locked: false, hidden: false, opacity: 1, g: null, tabs: null, mesh: null, erase: null, ...more }; }
@@ -45,7 +45,7 @@ async function importFiles(files) {
   const list = [...files].filter(f => f.type.startsWith('image/')); if (!list.length) return toast('Нужны картинки: PNG, JPG или WebP');
   const q = []; for (const f of list) try { q.push({ name: f.name.replace(/\.[^.]+$/, '').slice(0, 40), src: toCanvas(await loadImage(f)) }); } catch { toast(`«${f.name}» не открылся как картинка`); }
   let all = null;
-  for (let i = 0; i < q.length; i++) { const r = all || await importDialog(q[i], q.length - i); if (!r) continue; if (r.all) all = r; const o = all && !r.once ? { ...r, name: q[i].name, cut: !hasAlpha(q[i].src) && (r.cut || r.auto) } : r; const c = trimCanvas(o.cut ? removeBackground(q[i].src, o.tol, o.holes) : q[i].src); r.once = false; if (!c) { toast(`«${o.name}»: после удаления фона ничего не осталось`); continue; } const a = { id: uid(), kind: o.kind, name: o.name || 'Без названия', canvas: c }; await storeAsset(a); kind = a.kind; if (a.kind === 'doll' || q.length === 1) wear(a); }
+  for (let i = 0; i < q.length; i++) { const r = all || await importDialog(q[i], q.length - i); if (!r) continue; if (r.all) all = r; const o = all && !r.once ? { ...r, name: q[i].name, cut: !hasAlpha(q[i].src) && (r.cut || r.auto) } : r; const c = trimCanvas(o.cut ? removeBackground(q[i].src, o.tol, o.holes) : q[i].src); r.once = false; if (!c) { toast(`«${o.name}»: после удаления фона ничего не осталось`); continue; } const a = { id: uid(), kind: o.kind, name: o.name || 'Без названия', canvas: c, pad: { w: q[i].src.width / c.width, h: q[i].src.height / c.height } }; await storeAsset(a); kind = a.kind; if (a.kind === 'doll' || q.length === 1) wear(a); }
   ui();
 }
 function importDialog(f, left) {
@@ -88,6 +88,7 @@ const ACT = {
   copy: need(() => { const m = movable(); if (items().length + m.length > MAX_ITEMS + 1) return toast(`В одном образе помещается ${MAX_ITEMS} вещей`); const n = duplicate(m, .6); look().items.push(...n); sel = new Set(n.map(i => i.id)); commit(); }),
   unrotate: need(() => { movable().forEach(i => patch(i, { rot: 0 })); commit(); }),
   remove: need(() => { const m = new Set(movable().map(i => i.id)); look().items = items().filter(i => !m.has(i.id)); sel.clear(); pts.clear(); commit(); }),
+  natural: need(() => { movable().forEach(i => patch(i, { w: i.h * natural(i) })); commit(); }),
   ratio: () => { S.set.ratio = !S.set.ratio; save(); ui(); },
   group: need(() => { if (movable().length < 2) return toast('Выберите хотя бы две вещи'); const g = uid(); movable().forEach(i => patch(i, { g })); commit(); }),
   ungroup: need(() => { movable().forEach(i => patch(i, { g: null })); commit(); }), unselect: () => { sel.clear(); pts.clear(); ui(); },
@@ -108,7 +109,7 @@ const ACT = {
     if (w === 'ren') { const n = await ask('Название образа', { value: l.name }); if (n) { l.name = n; save(); ui(); } }
     if (w === 'del' && await ask(`Удалить «${l.name}»?`, { text: 'Отменить это нельзя.', ok: 'Удалить', danger: true })) { S.looks = S.looks.filter(x => x !== l); switchLook(S.looks[0].id); }
   },
-  saveProject: async () => { toast('Собираю проект…'); const u = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }), d = await packState(); for (const l of d.looks) for (const i of l.items) if (i.erase) i.erase = await u(i.erase); d.assets = []; for (const a of assets.values()) d.assets.push({ id: a.id, kind: a.kind, name: a.name, box: a.box, sample: a.sample, img: await u(await canvasBlob(a.canvas)) }); saveBlob(new Blob([JSON.stringify({ app: 'loskutok', v: 1, ...d })], { type: 'application/json' }), 'Мой проект.loskut'); },
+  saveProject: async () => { toast('Собираю проект…'); const u = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }), d = await packState(); for (const l of d.looks) for (const i of l.items) if (i.erase) i.erase = await u(i.erase); d.assets = []; for (const a of assets.values()) d.assets.push({ id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, img: await u(await canvasBlob(a.canvas)) }); saveBlob(new Blob([JSON.stringify({ app: 'loskutok', v: 1, ...d })], { type: 'application/json' }), 'Мой проект.loskut'); },
   openProject: () => $('#proj').click(),
   help: () => { openDialog(`<h2>Как пользоваться</h2>
     <p><b>1. Загрузите своё.</b> «Добавить картинки» или просто перетащите файлы на поле. Картинки с прозрачным фоном берутся как есть, у остальных фон можно убрать сразу.</p>
@@ -121,7 +122,11 @@ const ACT = {
 
 /* ---------- интерфейс ---------- */
 function setMode(m) { mode = m; drag = null; if (m === 'mesh' || m === 'erase') { const s = movable(); if (s.length > 1) sel = new Set([s.at(-1).id]); } sideTab = 'tool'; ui(); if ((m === 'mesh' || m === 'erase') && !one()) toast('Нажмите на вещь, которую хотите поправить'); }
-function sizes() { const s = selected(); if (!s.length) return; const b = s.length === 1 ? s[0] : aabb(s); if (document.activeElement !== $('#inW')) $('#inW').value = fmt(b.w, 2); if (document.activeElement !== $('#inH')) $('#inH').value = fmt(b.h, 2); }
+/* Canva считает размер вместе с прозрачными полями картинки, а у нас поля обрезаны: padOf переводит одно в другое */
+const hasPad = i => { const p = i && assets.get(i.asset)?.pad; return !!p && (p.w > 1.01 || p.h > 1.01); };
+const padOf = i => S.set.frame && hasPad(i) ? assets.get(i.asset).pad : { w: 1, h: 1 };
+const natural = i => { const c = assets.get(i.asset).canvas; return c.width / c.height; };
+function sizes() { const s = selected(); if (!s.length) return; const p = padOf(s.length === 1 ? s[0] : null), q = s.length === 1 ? s[0] : aabb(s), b = { w: q.w * p.w, h: q.h * p.h }; if (document.activeElement !== $('#inW')) $('#inW').value = fmt(b.w, 2); if (document.activeElement !== $('#inH')) $('#inH').value = fmt(b.h, 2); }
 const RNG = { radius: v => fmt(v) + ' см', ghost: v => v + ' %', brush: v => fmt(v) + ' см', feather: v => v + ' %', tol: v => v, offMm: v => fmt(v) + ' мм' };
 const TABF = { len: v => fmt(v) + ' см', wid: v => fmt(v) + ' см', inset: v => Math.round(v * 100) + ' %', level: v => Math.round(v * 100) + ' %' };
 function ui() {
@@ -141,6 +146,8 @@ function ui() {
   if (s.length) {
     $('#selName').textContent = it ? it.name : `Выбрано вещей: ${s.length}`; sizes(); $('#ratio').innerHTML = icon(S.set.ratio ? 'lock' : 'unlock'); $('#ratio').classList.toggle('on', S.set.ratio);
     const b = it && !drag ? baked(it) : null, o = b?.scan.box; $('#fact').textContent = it?.locked ? 'Слой закреплён. Снимите замок во вкладке «Слои».' : o && it.mesh && !meshIsFlat(it.mesh) ? `С учётом сетки: ${fmt(o.w)} × ${fmt(o.h)} см` : '';
+    $('#frameRow').hidden = !hasPad(it); $('#frameFact').hidden = !(hasPad(it) && S.set.frame); if (it) $('#frameFact').textContent = `Без полей: ${fmt(it.w)} × ${fmt(it.h)} см`;
+    $('#natural').hidden = !movable().some(i => Math.abs(i.w / i.h / natural(i) - 1) > .01);
     const f = s[0], op = $('#opacity'); op.value = Math.round((f.opacity ?? 1) * 100); op.nextElementSibling.textContent = op.value + ' %';
     $('#tabsOn').checked = !!f.tabs; $('#tabsBox').hidden = !f.tabs; if (f.tabs) $$('[data-tabopt]').forEach(e => { const v = f.tabs[e.dataset.tabopt]; if (e.type === 'checkbox') e.checked = v; else { e.value = v; e.nextElementSibling.textContent = TABF[e.dataset.tabopt](v); } });
   }
@@ -157,7 +164,7 @@ function ui() {
   const d = doll(); if (document.activeElement !== $('#dollH')) $('#dollH').value = d ? fmt(d.h, 2) : ''; $('#dollBtn').textContent = d?.hidden ? 'Показать куклу' : 'Скрыть куклу'; draw();
 }
 function setBg(bg) { const a = paper(); look().bg = bg; const b = paper(), dx = (b.w - a.w) / 2, dy = (b.h - a.h) / 2; items().forEach(i => patch(i, { x: i.x + dx, y: i.y + dy })); commit(); fit(); }
-function resizeTo(ax, v) { v = num(v); const m = movable(); if (!(v > 0) || !m.length) return ui(); v = clamp(v, .3, 200); if (m.length === 1) { const i = m[0], k = v / i[ax]; patch(i, S.set.ratio ? { w: i.w * k, h: i.h * k } : { [ax]: v }); } else { const b = aabb(m), k = v / b[ax], c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; m.forEach(i => patch(i, { w: i.w * k, h: i.h * k, x: c.x + (i.x - c.x) * k, y: c.y + (i.y - c.y) * k })); } commit(); }
+function resizeTo(ax, v) { v = num(v); const m = movable(); if (!(v > 0) || !m.length) return ui(); v = clamp(v, .3, 200); if (m.length === 1) { const i = m[0]; v /= padOf(i)[ax]; const k = v / i[ax]; patch(i, S.set.ratio ? { w: i.w * k, h: i.h * k } : { [ax]: v }); } else { const b = aabb(m), k = v / b[ax], c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; m.forEach(i => patch(i, { w: i.w * k, h: i.h * k, x: c.x + (i.x - c.x) * k, y: c.y + (i.y - c.y) * k })); } commit(); }
 
 function bind() {
   $$('[data-i]').forEach(e => e.innerHTML = icon(e.dataset.i) + (e.tagName === 'BUTTON' ? '' : '')); $$('button[title]').forEach(b => b.setAttribute('aria-label', b.title));
@@ -177,7 +184,7 @@ function bind() {
   $('#layers').onclick = e => { const li = e.target.closest('li'); if (!li) return; const i = byId(li.dataset.id), b = e.target.closest('[data-l]'); if (b) { patch(i, { [b.dataset.l]: !i[b.dataset.l] }); return commit(); } pts.clear(); if (e.target.matches('input') || e.ctrlKey || e.shiftKey) sel.has(i.id) ? sel.delete(i.id) : sel.add(i.id); else if (e.detail < 2) sel = new Set(withGroup(i)); else return ask('Название слоя', { value: i.name }).then(n => { if (n) { patch(i, { name: n }); commit(); } }); ui(); };
   $('#file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
   $('#room').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const a = { id: uid(), kind: 'room', name: f.name.replace(/\.[^.]+$/, '').slice(0, 30), canvas: toCanvas(await loadImage(f)) }; await storeAsset(a); setBg(a.id); } catch (x) { toast(x.message); } };
-  $('#proj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'loskutok') throw 0; if (!await ask('Открыть проект?', { text: 'Образы на экране заменятся образами из файла. Вещи в гардеробе останутся.', ok: 'Открыть' })) return; for (const a of d.assets) { const o = { id: a.id, kind: a.kind, name: a.name, box: a.box, sample: a.sample, canvas: toCanvas(await loadImage(a.img)) }; o.sample ? putAsset(o) : await storeAsset(o); } await unpackState(d); switchLook(S.cur); toast('Проект открыт'); } catch (x) { console.error(x); toast('Это не файл проекта «Лоскутка»'); } };
+  $('#proj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'loskutok') throw 0; if (!await ask('Открыть проект?', { text: 'Образы на экране заменятся образами из файла. Вещи в гардеробе останутся.', ok: 'Открыть' })) return; for (const a of d.assets) { const o = { id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, canvas: toCanvas(await loadImage(a.img)) }; o.sample ? putAsset(o) : await storeAsset(o); } await unpackState(d); switchLook(S.cur); toast('Проект открыт'); } catch (x) { console.error(x); toast('Это не файл проекта «Лоскутка»'); } };
   let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; document.body.classList.add('dragging'); } }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files); });
   addEventListener('paste', e => { if (e.clipboardData?.files.length) importFiles(e.clipboardData.files); });
   new ResizeObserver(resize).observe($('#stage')); addEventListener('visibilitychange', () => { if (document.hidden && saveT) { clearTimeout(saveT); saving = saving.then(saveNow); } });
@@ -187,7 +194,7 @@ async function start() {
   bind(); db = await openDB(); let rows = [], st = null; if (db) try { rows = await tx('assets', 'readonly', s => s.getAll()); st = await tx('state', 'readonly', s => s.get('main')); } catch (e) { console.error(e); }
   const gone = new Set(rows.filter(r => r.gone).map(r => r.id));
   for (const s of SAMPLES) if (!gone.has(s.id)) putAsset({ id: s.id, kind: s.kind, name: s.name, box: s.box, sample: true, canvas: toCanvas(await loadImage(svgURL(s.svg, s.box)), 2400) });
-  for (const r of rows) if (r.blob) try { putAsset({ id: r.id, kind: r.kind, name: r.name, canvas: toCanvas(await loadImage(r.blob)) }); } catch (e) { console.error(e); }
+  for (const r of rows) if (r.blob) try { putAsset({ id: r.id, kind: r.kind, name: r.name, pad: r.pad, canvas: toCanvas(await loadImage(r.blob)) }); } catch (e) { console.error(e); }
   if (st?.looks?.length) await unpackState(st).catch(console.error);
   if (!S.looks.length) { const d = assets.get('s-doll'), l = { id: uid(), name: 'Образ 1', bg: 'grid', items: [] }; if (d) l.items.push(newItem(d, 20 * d.canvas.width / d.canvas.height, 20, 10.5, 14.85, { locked: true })); S.looks = [l]; S.cur = l.id; }
   if (!look()) S.cur = S.looks[0].id; resetHistory(); view.touched = false; resize(); document.body.inert = false; if (!st) toast('Нажмите на вещь, чтобы надеть её на куклу');
