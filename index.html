@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Лоскуток — примерочная для бумажных кукол</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6l24-2-2 24-22-1z' fill='%23f2b632'/%3E%3Cpath d='M8 10l16-1-1 15-15-1z' fill='none' stroke='%2317332b' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
@@ -115,7 +115,16 @@
 
   <section data-pane="sheet">
     <label class="fld">Фон<select id="bg"></select></label>
-    <button data-act="roomPhoto" class="wide">Загрузить свою комнату</button>
+    <button data-act="roomPhoto" class="wide">Загрузить свой фон</button>
+    <div id="roomBox" class="sub">
+      <label class="fld">Формат листа под фоном<select id="roomFmt"></select></label>
+      <label class="sw"><input type="checkbox" id="roomTrim">Срезать пустые края картинки</label>
+      <div id="roomFit">
+        <div class="seg" id="roomHow"><button data-v="cover">Заполнить</button><button data-v="contain">Целиком</button><button data-v="stretch">Растянуть</button></div>
+        <label class="rng">Размер фона<input type="range" id="roomZoom" min="30" max="300"><output></output></label>
+        <div class="row"><button data-act="bgMove" id="bgMoveBtn">Двигать фон</button><button data-act="bgCenter">Вернуть по центру</button></div>
+      </div>
+    </div>
     <label class="fld">Рост куклы на печати, см<input id="dollH" inputmode="decimal"></label>
     <button data-act="toggleDoll" class="wide" id="dollBtn"></button>
     <label class="sw"><input type="checkbox" data-set="guides">Умные направляющие</label>
@@ -135,10 +144,10 @@
 <input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="room" accept="image/*" hidden>
 <input type="file" id="proj" accept=".json,.loskut" hidden>
-<script src="js/art.js?v=6"></script>
-<script src="js/warp.js?v=6"></script>
-<script src="js/app.js?v=6"></script>
-<script src="js/export.js?v=6"></script>
-<script src="js/start.js?v=6"></script>
+<script src="js/art.js?v=7"></script>
+<script src="js/warp.js?v=7"></script>
+<script src="js/app.js?v=7"></script>
+<script src="js/export.js?v=7"></script>
+<script src="js/start.js?v=7"></script>
 </body>
 </html>

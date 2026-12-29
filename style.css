@@ -53,6 +53,7 @@ input:not([type=range],[type=checkbox]),select{background:var(--panel);border:1p
 .rng{display:grid;grid-template-columns:104px 1fr 52px;align-items:center;gap:8px;font-size:13px}.rng output{text-align:right;font-variant-numeric:tabular-nums}
 input[type=range]{accent-color:var(--mark);width:100%;min-width:0}input[type=checkbox]{accent-color:var(--mark);width:18px;height:18px;flex:none;margin:0}
 .sw{display:flex;gap:8px;align-items:center;min-height:28px;cursor:pointer}.sub{padding-left:10px;border-left:3px solid var(--tape)}
+#roomFit>*+*{margin-top:10px}
 .chips{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}.chips label{display:flex;gap:5px;align-items:center}
 .seg{display:flex;background:var(--fill);border-radius:var(--r);padding:3px}.seg button{flex:1;min-height:32px;background:none;padding:4px 2px;font-size:13px}.seg button.on{background:var(--panel);font-weight:600;box-shadow:0 1px 3px #0003}
 .steps{display:flex;align-items:center;gap:5px;font-size:13px}.steps button{min-height:30px;padding:0 9px}.steps b{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}.steps span:nth-of-type(2){margin-left:auto}

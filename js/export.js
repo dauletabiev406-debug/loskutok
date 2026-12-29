@@ -39,7 +39,7 @@ function renderScene({ doll: withDoll, area, white, room }) {
   const list = items().filter(i => !i.hidden && (withDoll || i.kind !== 'doll')).map(it => ({ it, b: outBake(it) })); if (!list.length) return null;
   const r = area || extent(list), k = Math.min(FULL, 7000 / Math.max(r.w, r.h)), c = mkCanvas(r.w * k, r.h * k), x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
   if (white) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
-  x.scale(k, k); x.translate(-r.x, -r.y); if (room) x.drawImage(room, r.x, r.y, r.w, r.h);
+  x.scale(k, k); x.translate(-r.x, -r.y); if (room) drawBackdrop(x);
   for (const { it, b } of list) drawItem(x, it, b); return { canvas: c, k, w: r.w, h: r.h };
 }
 /* Только выбранные вещи на прозрачном фоне: для копирования и сохранения */
@@ -56,8 +56,8 @@ async function exportAs(what) {
     let s;
     if (what === 'clothes') s = renderScene({ doll: false });
     else if (what === 'doll') s = renderScene({ doll: true });
-    else if (what === 'room') { const bg = look().bg, im = roomImage(bg); if (!im) return toast('Сначала выберите комнату: Лист → Фон'); s = renderScene({ doll: true, room: im, area: roomRect() }); }
-    else s = renderScene({ doll: true, area: sheetArea(), white: true });
+    else if (what === 'room') { if (!isRoom() || !roomImage(look().bg)) return toast('Сначала выберите комнату: Лист → Фон'); s = renderScene({ doll: true, room: true, white: paper().sheet, area: paper().sheet ? sheetArea() : roomRect() }); }
+    else s = renderScene({ doll: true, area: sheetArea(), white: true, room: isRoom() && paper().sheet });
     if (!s) return toast(what === 'clothes' ? 'На кукле пока нет одежды' : 'На поле пока ничего нет');
     if (what === 'pdf') saveBlob(await makePDF([s]), fname('лист.pdf'));
     else saveBlob(await pngWithSize(s.canvas, s.k), fname({ clothes: 'одежда', doll: 'с куклой', room: 'в комнате', sheet: 'лист' }[what] + '.png'));
@@ -78,7 +78,7 @@ function packPieces(P, pw, ph, m = .7, gap = .35) {
   return P.length ? page + 1 : 0;
 }
 function layoutDialog() {
-  const o = { paper: PAPERS[look().bg] && look().bg !== 'grid' ? look().bg : 'a4', doll: false, all: false, ruler: true }; let P = [], n = 0;
+  const o = { paper: paper().sheet ? paperKey() : 'a4', doll: false, all: false, ruler: true }; let P = [], n = 0;
   const D = openDialog(`<h2>Раскладка для печати</h2><div class="opts"><select id="lp">${Object.entries(PAPERS).filter(([k]) => k !== 'grid').map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
     <label class="sw"><input type="checkbox" data-o="doll">Добавить куклу</label><label class="sw"><input type="checkbox" data-o="all">Вещи со всех страниц</label><label class="sw"><input type="checkbox" data-o="ruler" checked>Линейка 5 см для проверки</label></div>
     <p class="note" id="lw"></p><div class="pages"></div><p class="note">Вещи можно двигать, в том числе на другую страницу. Двойной щелчок поворачивает на 90°.</p>

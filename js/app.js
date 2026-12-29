@@ -12,7 +12,7 @@ const S = {
   set: { theme: 'light', guides: true, magnet: false, contour: false, contourOut: true, offMm: 2, fast: false, ratio: true, frame: false,
     grab: 'point', soft: true, radius: 2.5, mirror: false, lines: true, ghost: 100, eraseMode: 'erase', brush: .6, feather: 20, tol: 40 },
 };
-let mode = 'move', prevMode = null, sel = new Set(), pts = new Set(), kind = 'cloth', sideTab = 'tool', picking = null;
+let bgMove = false, mode = 'move', prevMode = null, sel = new Set(), pts = new Set(), kind = 'cloth', sideTab = 'tool', picking = null;
 let view = { z: 30, x: 0, y: 0 }, drag = null, cursor = null, snapLines = [], dirty = false, hist = [], hi = -1;
 const look = () => S.looks.find(l => l.id === S.cur) || S.looks[0];
 const items = () => look().items;
@@ -20,7 +20,12 @@ const byId = id => items().find(i => i.id === id);
 const selected = () => items().filter(i => sel.has(i.id));
 const movable = () => selected().filter(i => !i.locked && !i.hidden);
 const one = () => { const s = selected(); return s.length === 1 ? s[0] : null; };
-const paper = (bg = look().bg) => { const p = PAPERS[bg] || PAPERS.a4; return { w: p[1], h: p[2], sheet: bg !== 'grid' && !!PAPERS[bg] }; };
+/* Комната: fmt — лист, на который она ложится (free = сама по себе), fit — способ заполнения, zoom и x, y (см) — ручная подгонка, trim — срезать однотонные края */
+const ROOM0 = { fmt: 'free', fit: 'cover', zoom: 1, x: 0, y: 0, trim: false };
+const isRoom = (l = look()) => !PAPERS[l.bg];
+const roomSet = (l = look()) => ({ ...ROOM0, ...l.room });
+const paperKey = (l = look()) => isRoom(l) ? roomSet(l).fmt : l.bg;
+const paper = () => { const k = paperKey(), p = PAPERS[k] || PAPERS.a4; return { w: p[1], h: p[2], sheet: k !== 'grid' && !!PAPERS[k] }; };
 const doll = () => items().find(i => i.kind === 'doll');
 const patch = (it, p) => { const l = look(), k = l.items.findIndex(i => i.id === it.id); if (k < 0) return it; return l.items[k] = { ...l.items[k], ...p }; };
 
@@ -30,10 +35,10 @@ const ver = o => { if (!o) return 0; if (!vers.has(o)) vers.set(o, ++vn); return
 const touch = o => vers.set(o, ++vn);
 
 /* ---------- история ---------- */
-const snap = () => ({ items: items().map(i => ({ ...i })), bg: look().bg });
+const snap = () => ({ items: items().map(i => ({ ...i })), bg: look().bg, room: look().room });
 function commit() { hist.length = hi + 1; hist.push(snap()); if (hist.length > 50) hist.shift(); hi = hist.length - 1; save(); ui(); }
 function resetHistory() { hist = [snap()]; hi = 0; ui(); }
-function restore(s) { look().items = s.items.filter(i => assets.has(i.asset)).map(i => ({ ...i })); look().bg = s.bg; sel = new Set([...sel].filter(byId)); pts.clear(); save(); ui(); }
+function restore(s) { look().items = s.items.filter(i => assets.has(i.asset)).map(i => ({ ...i })); look().bg = s.bg; look().room = s.room; sel = new Set([...sel].filter(byId)); pts.clear(); save(); ui(); }
 function step(d) { if (drag || !hist[hi + d]) return; hi += d; restore(hist[hi]); }
 
 /* ---------- запекание вещи ---------- */
@@ -66,7 +71,24 @@ function drawItem(ctx, it, b, alpha) {
   ctx.save(); ctx.globalAlpha = (it.opacity ?? 1) * (alpha ?? 1); ctx.translate(it.x, it.y); ctx.rotate(it.rot || 0); if (it.flip) ctx.scale(-1, 1);
   ctx.scale(it.w / b.w0, it.h / b.h0); ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h); ctx.restore();
 }
-function roomRect() { const p = paper(), d = doll(), h = Math.max(25, d ? d.h * 1.2 : 0), im = roomImage(look().bg), w = im ? h * im.width / im.height : h * 4 / 3; return { x: p.w / 2 - w / 2, y: p.h / 2 - h / 2, w, h }; }
+function roomRect() { const p = paper(), d = doll(), h = Math.max(25, d ? d.h * 1.2 : 0), im = roomImage(look().bg), c = im && roomCrop(im), w = im ? h * c.w / c.h : h * 4 / 3; return { x: p.w / 2 - w / 2, y: p.h / 2 - h / 2, w, h }; }
+/* Однотонные края вокруг картинки (например, от снимка экрана); результат в пикселях исходника */
+const cropCache = new WeakMap();
+function roomCrop(im) {
+  const W = im.width, H = im.height, all = { x: 0, y: 0, w: W, h: H }; if (!roomSet().trim) return all; if (cropCache.has(im)) return cropCache.get(im);
+  const k = Math.min(1, 700 / Math.max(W, H)), c = mkCanvas(W * k, H * k, true), x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
+  const w = c.width, h = c.height, d = x.getImageData(0, 0, w, h).data, at = (i, j) => { const p = (j * w + i) * 4, a = d[p + 3] / 255; return [0, 1, 2].map(q => d[p + q] * a + 255 * (1 - a)); }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const ref = at(1, 1), same = [[w - 2, 1], [1, h - 2], [w - 2, h - 2]].every(p => far(at(...p), ref) < 22), row = j => { let n = 0; for (let i = 0; i < w; i++) if (far(at(i, j), ref) > 26) n++; return n > w * .02; }, col = i => { let n = 0; for (let j = 0; j < h; j++) if (far(at(i, j), ref) > 26) n++; return n > h * .02; };
+  let r = all; if (same) { let t = 0, b = h - 1, l = 0, q = w - 1; while (t < b && !row(t)) t++; while (b > t && !row(b)) b--; while (l < q && !col(l)) l++; while (q > l && !col(q)) q--;
+    if (b - t > h * .2 && q - l > w * .2) { const g = v => v ? v + 1 : 0, X = g(l) / k, Y = g(t) / k; r = { x: X, y: Y, w: (q === w - 1 ? W : q / k) - X, h: (b === h - 1 ? H : b / k) - Y }; } }
+  cropCache.set(im, r); return r;
+}
+function drawBackdrop(ctx) { // на листе картинка обрезается по его краю
+  const im = roomImage(look().bg); if (!im) return; const p = paper(), s = roomCrop(im);
+  if (!p.sheet) { const r = roomRect(); ctx.drawImage(im, s.x, s.y, s.w, s.h, r.x, r.y, r.w, r.h); return; }
+  const o = roomSet(), kx = p.w / s.w, ky = p.h / s.h, k = o.fit === 'contain' ? Math.min(kx, ky) : Math.max(kx, ky), w = s.w * (o.fit === 'stretch' ? kx : k) * o.zoom, h = s.h * (o.fit === 'stretch' ? ky : k) * o.zoom;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, p.w, p.h); ctx.clip(); ctx.drawImage(im, s.x, s.y, s.w, s.h, p.w / 2 + o.x - w / 2, p.h / 2 + o.y - h / 2, w, h); ctx.restore();
+}
 const roomCache = {};
 function roomImage(bg) {
   if (assets.get(bg)) return assets.get(bg).canvas;
@@ -101,7 +123,7 @@ const withGroup = it => it.g ? items().filter(i => i.g === it.g).map(i => i.id) 
 const cv = $('#cv'), cx = cv.getContext('2d'); let VW = 0, VH = 0; const RUL = 24;
 function resize() { const r = $('#stage').getBoundingClientRect(), d = devicePixelRatio || 1; if (!r.width || !look()) return; const old = VW; VW = r.width; VH = r.height; cv.width = Math.round(VW * d); cv.height = Math.round(VH * d); if (!old || !view.touched) fit(); else draw(); }
 function fit(box) {
-  const p = paper(), d = doll(), room = PAPERS[look().bg] ? null : roomRect();
+  const p = paper(), d = doll(), room = isRoom() && !p.sheet ? roomRect() : null;
   const b = box || room || (p.sheet ? { x: 0, y: 0, w: p.w, h: p.h } : d ? aabb([d]) : { x: 0, y: 0, w: p.w, h: p.h }), m = 30;
   view.z = clamp(Math.min((VW - RUL - m * 2) / b.w, (VH - RUL - m * 2) / b.h), 2, 600);
   view.x = RUL + (VW - RUL) / 2 - (b.x + b.w / 2) * view.z; view.y = RUL + (VH - RUL) / 2 - (b.y + b.h / 2) * view.z; view.touched = !!box; draw();
@@ -118,9 +140,9 @@ function paint() {
   if (bg === 'grid') drawGrid();
   cx.save(); cx.translate(view.x, view.y); cx.scale(view.z, view.z);
   if (p.sheet) {
-    cx.shadowColor = '#0004'; cx.shadowBlur = 16; cx.shadowOffsetY = 4; cx.fillStyle = '#fff'; cx.fillRect(0, 0, p.w, p.h); cx.shadowColor = 'transparent';
+    cx.shadowColor = '#0004'; cx.shadowBlur = 16; cx.shadowOffsetY = 4; cx.fillStyle = '#fff'; cx.fillRect(0, 0, p.w, p.h); cx.shadowColor = 'transparent'; if (isRoom()) drawBackdrop(cx);
     cx.strokeStyle = '#9aaba3'; cx.lineWidth = 1 / view.z; cx.setLineDash([5 / view.z, 4 / view.z]); cx.strokeRect(.5, .5, p.w - 1, p.h - 1); cx.setLineDash([]);
-  } else if (bg !== 'grid') { const r = roomRect(), im = roomImage(bg); if (im) cx.drawImage(im, r.x, r.y, r.w, r.h); }
+  } else if (bg !== 'grid') drawBackdrop(cx);
   const ghost = mode === 'mesh' && one() ? one().id : null;
   for (const it of items()) if (!it.hidden && assets.has(it.asset)) drawItem(cx, it, baked(it), it.id === ghost ? S.set.ghost / 100 : 1);
   cx.restore();
@@ -277,11 +299,12 @@ cv.addEventListener('pointerdown', e => {
   if (ptr.size > 2) return;
   if (e.button === 1 || space || mode === 'hand') { drag = { type: 'pan', p, v: { ...view } }; cv.style.cursor = 'grabbing'; return; }
   if (e.button) return;
+  if (bgMove) { drag = { type: 'bg', p, start: roomSet() }; return; }
   const touchy = e.pointerType === 'touch';
   if (mode === 'move') downMove(p, e, touchy); else if (mode === 'mesh') downMesh(p, e, touchy); else if (mode === 'erase') downErase(p);
   draw();
 });
-function cancelDrag() { if (drag && drag.type !== 'pan' && drag.type !== 'box') { look().items = hist[hi].items.map(i => ({ ...i })); } drag = null; snapLines = []; draw(); }
+function cancelDrag() { if (drag?.type === 'bg') look().room = drag.start; if (drag && drag.type !== 'pan' && drag.type !== 'box') { look().items = hist[hi].items.map(i => ({ ...i })); } drag = null; snapLines = []; draw(); }
 function downMove(p, e, touchy) {
   const h = handles().find(h => Math.hypot(h.x - p.x, h.y - p.y) < (touchy ? 22 : 13)), m = movable();
   const start = () => m.map(i => ({ ...i }));
@@ -324,7 +347,7 @@ cv.addEventListener('pointermove', e => {
 });
 function hover(p) {
   let c = 'default';
-  if (mode === 'hand' || space) c = 'grab'; else if (mode === 'erase') c = 'crosshair';
+  if (mode === 'hand' || space) c = 'grab'; else if (bgMove) c = 'move'; else if (mode === 'erase') c = 'crosshair';
   else if (mode === 'mesh') c = S.set.grab === 'brush' ? 'crosshair' : pointAt(p) >= 0 ? 'move' : 'crosshair';
   else { const h = handles().find(h => Math.hypot(h.x - p.x, h.y - p.y) < 13); c = h ? (h.t === 'rot' ? 'grab' : 'pointer') : hit(p) ? 'move' : 'default'; }
   cv.style.cursor = c;
@@ -333,6 +356,7 @@ function onDrag(p, e) {
   const D = drag, dx = (p.x - D.p?.x) / view.z, dy = (p.y - D.p?.y) / view.z;
   if (D.type === 'pan') { view.x = D.v.x + p.x - D.p.x; view.y = D.v.y + p.y - D.p.y; view.touched = true; return; }
   if (D.type === 'box') { D.b = p; return; }
+  if (D.type === 'bg') { D.on = true; look().room = { ...D.start, x: clamp(D.start.x + dx, -60, 60), y: clamp(D.start.y + dy, -60, 60) }; return; }
   if (D.type === 'move') { if (!D.on && Math.hypot(p.x - D.p.x, p.y - D.p.y) < 4) return; D.on = true; const s = e.altKey ? (snapLines = [], { x: dx, y: dy }) : snapMove(D.start, dx, dy); for (const i of D.start) patch(i, { x: i.x + s.x, y: i.y + s.y }); return; }
   if (D.type === 'mesh') {
     const it = D.it;
@@ -401,7 +425,7 @@ addEventListener('keydown', e => {
   if (k === 'Space' && !e.target.matches('button')) { e.preventDefault(); space = true; cv.style.cursor = 'grab'; return; }
   const M = { KeyV: 'move', KeyG: 'mesh', KeyE: 'erase', KeyH: 'hand' }[k]; if (M) return setMode(M);
   if (k === 'Delete' || k === 'Backspace') return go(ACT.remove);
-  if (k === 'Escape') { if (drag) cancelDrag(); else if (pts.size) pts.clear(); else sel.clear(); return ui(); }
+  if (k === 'Escape') { if (drag) cancelDrag(); else if (bgMove) bgMove = false; else if (pts.size) pts.clear(); else sel.clear(); return ui(); }
   if (k === 'BracketLeft' || k === 'BracketRight') { const n = mode === 'mesh' ? 'radius' : 'brush'; S.set[n] = clamp(+(S.set[n] * (k === 'BracketLeft' ? .85 : 1.18)).toFixed(2), n === 'brush' ? .1 : .5, n === 'brush' ? 4 : 8); return ui(); }
   const A = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (A && !e.target.matches('input')) go(() => {

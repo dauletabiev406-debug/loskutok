@@ -120,7 +120,7 @@ function reorder(dir) {
 function duplicate(list, shift) { const g = {}; return list.map(i => ({ ...i, id: uid(), x: i.x + shift, y: i.y + shift, g: i.g ? (g[i.g] = g[i.g] || uid()) : null })); }
 /* Первый свободный номер: после удаления страниц названия не повторяются */
 const pageName = () => { for (let n = 1; ; n++) if (!S.looks.some(l => l.name === `Страница ${n}`)) return `Страница ${n}`; };
-function switchLook(id) { S.cur = id; sel.clear(); pts.clear(); bakeCache.clear(); resetHistory(); fit(); save(); }
+function switchLook(id) { bgMove = false; S.cur = id; sel.clear(); pts.clear(); bakeCache.clear(); resetHistory(); fit(); save(); }
 const need = f => () => movable().length ? f() : toast(selected().length ? 'Слой закреплён. Снимите замок в «Слоях»' : 'Сначала выберите вещь');
 
 const ACT = {
@@ -136,6 +136,7 @@ const ACT = {
   copy: need(() => { const m = movable(); if (items().length + m.length > MAX_ITEMS + 1) return toast(`На одной странице помещается ${MAX_ITEMS} вещей`); const n = duplicate(m, .6); look().items.push(...n); sel = new Set(n.map(i => i.id)); commit(); }),
   unrotate: need(() => { movable().forEach(i => patch(i, { rot: 0 })); commit(); }),
   remove: need(() => { const m = new Set(movable().map(i => i.id)); look().items = items().filter(i => !m.has(i.id)); sel.clear(); pts.clear(); commit(); }),
+  bgMove: () => { const on = !bgMove; if (on) { setMode('move'); sel.clear(); sideTab = 'sheet'; toast('Тяните фон мышью или пальцем. Вещи останутся на месте'); } bgMove = on; ui(); }, bgCenter: () => setRoom({ zoom: 1, x: 0, y: 0 }),
   copyPic: () => copyPicked(), cut: async () => { if (await copyPicked()) ACT.remove(); },
   savePic: async () => { const s = selected().filter(i => !i.hidden); if (!s.length) return; try { const r = renderPicked(s); saveBlob(await pngWithSize(r.canvas, r.k), (s.length > 1 ? 'вещи' : s[0].name) + '.png'); } catch (e) { toast('Не получилось сохранить файл: ' + e.message); } },
   toggleLock: () => { const on = movable().length > 0; selected().forEach(i => patch(i, { locked: on })); commit(); },
@@ -143,7 +144,7 @@ const ACT = {
   ratio: () => { S.set.ratio = !S.set.ratio; save(); ui(); },
   group: need(() => { if (movable().length < 2) return toast('Выберите хотя бы две вещи'); const g = uid(); movable().forEach(i => patch(i, { g })); commit(); }),
   ungroup: need(() => { movable().forEach(i => patch(i, { g: null })); commit(); }), unselect: () => { sel.clear(); pts.clear(); ui(); },
-  toLook: need(async () => { const o = S.looks.filter(l => l.id !== S.cur), m = movable(); const id = o.length ? await choose('Куда скопировать?', [...o.map(l => [l.id, l.name]), ['+', 'Новая страница']]) : '+'; if (!id) return; let l = S.looks.find(l => l.id === id); if (!l) { l = { id: uid(), name: pageName(), bg: look().bg, items: doll() ? [{ ...doll(), id: uid() }] : [] }; S.looks.push(l); } l.items.push(...duplicate(m.filter(i => i.kind !== 'doll'), 0)); save(); ui(); toast(`Скопировано в «${l.name}»`); }),
+  toLook: need(async () => { const o = S.looks.filter(l => l.id !== S.cur), m = movable(); const id = o.length ? await choose('Куда скопировать?', [...o.map(l => [l.id, l.name]), ['+', 'Новая страница']]) : '+'; if (!id) return; let l = S.looks.find(l => l.id === id); if (!l) { l = { id: uid(), name: pageName(), bg: look().bg, room: look().room, items: doll() ? [{ ...doll(), id: uid() }] : [] }; S.looks.push(l); } l.items.push(...duplicate(m.filter(i => i.kind !== 'doll'), 0)); save(); ui(); toast(`Скопировано в «${l.name}»`); }),
   colDn: () => { const m = one()?.mesh || meshNew(); density(m.c - 1, m.r); }, colUp: () => { const m = one()?.mesh || meshNew(); density(m.c + 1, m.r); }, rowDn: () => { const m = one()?.mesh || meshNew(); density(m.c, m.r - 1); }, rowUp: () => { const m = one()?.mesh || meshNew(); density(m.c, m.r + 1); },
   mNarrow: () => meshScale(.95, 1), mWide: () => meshScale(1.05, 1), mShort: () => meshScale(1, .95), mLong: () => meshScale(1, 1.05), mSmooth: () => meshEdit(meshSmooth),
   mAll: () => { const it = one(); if (it) { const n = (it.mesh || meshNew()).pts.length; pts = pts.size === n ? new Set() : new Set(Array(n).keys()); ui(); } },
@@ -157,8 +158,8 @@ const ACT = {
   lookMenu: async () => {
     const l = look(), w = await choose(l.name, [['blank', 'Новая пустая страница', 'Чистый лист без куклы и одежды'], ...(doll() ? [['new', 'Новая страница с этой куклой', 'Та же кукла, без одежды']] : []), ['dup', 'Копия этой страницы', 'Со всей одеждой'], ['ren', 'Переименовать'], ...(S.looks.length > 1 ? [['del', 'Удалить страницу']] : [])]);
     if (w === 'blank' || w === 'new' || w === 'dup') {
-      const src = w === 'dup' ? l.items : w === 'new' ? l.items.filter(i => i.kind === 'doll').slice(0, 1).map(i => ({ ...i, hidden: false })) : [], bg = w === 'blank' && !PAPERS[l.bg] ? 'a4' : l.bg;
-      const n = { id: uid(), name: w === 'dup' ? l.name + ' (копия)' : pageName(), bg, items: duplicate(src, 0) }; S.looks.splice(S.looks.indexOf(l) + 1, 0, n); if (mode !== 'move') setMode('move'); switchLook(n.id);
+      const src = w === 'dup' ? l.items : w === 'new' ? l.items.filter(i => i.kind === 'doll').slice(0, 1).map(i => ({ ...i, hidden: false })) : [], bg = w === 'blank' && isRoom(l) ? (paperKey(l) === 'free' ? 'a4' : paperKey(l)) : l.bg;
+      const n = { id: uid(), name: w === 'dup' ? l.name + ' (копия)' : pageName(), bg, room: l.room, items: duplicate(src, 0) }; S.looks.splice(S.looks.indexOf(l) + 1, 0, n); if (mode !== 'move') setMode('move'); switchLook(n.id);
       toast(w === 'blank' ? `«${n.name}» создана. Добавьте куклу или вещи` : `«${n.name}» создана`);
     }
     if (w === 'ren') { const n = await ask('Название страницы', { value: l.name }); if (n) { l.name = n; save(); ui(); } }
@@ -176,7 +177,7 @@ const ACT = {
 };
 
 /* ---------- интерфейс ---------- */
-function setMode(m) { mode = m; drag = null; if (m === 'mesh' || m === 'erase') { const s = movable(); if (s.length > 1) sel = new Set([s.at(-1).id]); } sideTab = 'tool'; ui(); if ((m === 'mesh' || m === 'erase') && !one()) toast('Нажмите на вещь, которую хотите поправить'); }
+function setMode(m) { bgMove = false; mode = m; drag = null; if (m === 'mesh' || m === 'erase') { const s = movable(); if (s.length > 1) sel = new Set([s.at(-1).id]); } sideTab = 'tool'; ui(); if ((m === 'mesh' || m === 'erase') && !one()) toast('Нажмите на вещь, которую хотите поправить'); }
 /* Canva считает размер вместе с прозрачными полями картинки, а у нас поля обрезаны: padOf переводит одно в другое */
 const hasPad = i => { const p = i && assets.get(i.asset)?.pad; return !!p && (p.w > 1.01 || p.h > 1.01); };
 const padOf = i => S.set.frame && hasPad(i) ? assets.get(i.asset).pad : { w: 1, h: 1 };
@@ -216,9 +217,14 @@ function ui() {
   // лист
   const rooms = [...assets.values()].filter(a => a.kind === 'room'), opt = (k, n) => `<option value="${k}" ${k === look().bg ? 'selected' : ''}>${esc(n)}</option>`;
   $('#bg').innerHTML = Object.entries(PAPERS).map(([k, v]) => opt(k, v[0])).join('') + '<optgroup label="Комнаты">' + Object.entries(ROOMS).map(([k, v]) => opt(k, v[0])).join('') + rooms.map(a => opt(a.id, a.name)).join('') + '</optgroup>';
+  const R = roomSet(), onSheet = isRoom() && R.fmt !== 'free'; if (!onSheet) bgMove = false; $('#roomBox').hidden = !isRoom(); $('#roomFit').hidden = !onSheet;
+  $('#roomFmt').innerHTML = '<option value="free">По размеру картинки</option>' + Object.entries(PAPERS).filter(([k]) => k !== 'grid').map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join(''); $('#roomFmt').value = R.fmt; $('#roomTrim').checked = R.trim;
+  $$('#roomHow button').forEach(b => b.classList.toggle('on', b.dataset.v === R.fit)); $('#roomZoom').value = Math.round(R.zoom * 100); $('#roomZoom').nextElementSibling.textContent = Math.round(R.zoom * 100) + ' %'; $('#bgMoveBtn').classList.toggle('main', bgMove); $('#bgMoveBtn').textContent = bgMove ? 'Готово' : 'Двигать фон';
   const d = doll(); if (document.activeElement !== $('#dollH')) $('#dollH').value = d ? fmt(d.h, 2) : ''; $('#dollBtn').textContent = d?.hidden ? 'Показать куклу' : 'Скрыть куклу'; draw();
 }
-function setBg(bg) { const a = paper(); look().bg = bg; const b = paper(), dx = (b.w - a.w) / 2, dy = (b.h - a.h) / 2; items().forEach(i => patch(i, { x: i.x + dx, y: i.y + dy })); commit(); fit(); }
+/* Меняет подгонку комнаты; при смене формата вещи остаются по центру листа */
+function setRoom(p, done = true) { const a = paper(); look().room = { ...roomSet(), ...p }; const b = paper(), dx = (b.w - a.w) / 2, dy = (b.h - a.h) / 2; if (dx || dy) items().forEach(i => patch(i, { x: i.x + dx, y: i.y + dy })); if (done) { commit(); if ('fmt' in p) fit(); } else draw(); }
+function setBg(bg, room) { const a = paper(); bgMove = false; look().bg = bg; if (room) look().room = { ...ROOM0, ...room }; const b = paper(), dx = (b.w - a.w) / 2, dy = (b.h - a.h) / 2; items().forEach(i => patch(i, { x: i.x + dx, y: i.y + dy })); commit(); fit(); }
 function resizeTo(ax, v) { v = num(v); const m = movable(); if (!(v > 0) || !m.length) return ui(); v = clamp(v, .3, 200); if (m.length === 1) { const i = m[0]; v /= padOf(i)[ax]; const k = v / i[ax]; patch(i, S.set.ratio ? { w: i.w * k, h: i.h * k } : { [ax]: v }); } else { const b = aabb(m), k = v / b[ax], c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; m.forEach(i => patch(i, { w: i.w * k, h: i.h * k, x: c.x + (i.x - c.x) * k, y: c.y + (i.y - c.y) * k })); } commit(); }
 
 function bind() {
@@ -228,6 +234,8 @@ function bind() {
   $('#grid').onclick = e => { const b = e.target.closest('[data-asset]'); if (!b) return; const id = b.dataset.asset; if (picking) { picking.has(id) ? picking.delete(id) : picking.add(id); ui(); } else wear(assets.get(id)); };
   $('#stage').addEventListener('pointerdown', () => document.body.classList.remove('ward'));
   $('#look').onchange = e => switchLook(e.target.value); $('#bg').onchange = e => setBg(e.target.value);
+  $('#roomFmt').onchange = e => setRoom({ fmt: e.target.value }); $('#roomTrim').onchange = e => setRoom({ trim: e.target.checked }); $('#roomHow').onclick = e => { const b = e.target.closest('button'); if (b) setRoom({ fit: b.dataset.v, zoom: 1, x: 0, y: 0 }); };
+  $('#roomZoom').oninput = e => { e.target.nextElementSibling.textContent = e.target.value + ' %'; setRoom({ zoom: e.target.value / 100 }, false); }; $('#roomZoom').onchange = commit;
   for (const [q, ax] of [['#inW', 'w'], ['#inH', 'h']]) { $(q).onchange = e => { const v = e.target.value; e.target.blur(); resizeTo(ax, v); }; $(q).onfocus = e => e.target.select(); }
   $('#dollH').onchange = e => { const v = clamp(num(e.target.value) || 0, 0, 100), d = doll(); e.target.blur(); if (!d || v < 2) return ui(); const k = v / d.h, o = { x: d.x, y: d.y }; items().forEach(i => patch(i, { w: i.w * k, h: i.h * k, x: o.x + (i.x - o.x) * k, y: o.y + (i.y - o.y) * k })); commit(); fit(); };
   $('#opacity').oninput = e => { movable().forEach(i => patch(i, { opacity: e.target.value / 100 })); e.target.nextElementSibling.textContent = e.target.value + ' %'; draw(); }; $('#opacity').onchange = commit;
@@ -238,7 +246,7 @@ function bind() {
   $('#dens').onclick = e => { const b = e.target.closest('button'); if (b) density(...b.dataset.d.split(',').map(Number)); }; $('#curve').onchange = e => meshEdit(m => ({ ...m, curve: e.target.checked }));
   $('#layers').onclick = e => { const li = e.target.closest('li'); if (!li) return; const i = byId(li.dataset.id), b = e.target.closest('[data-l]'); if (b) { patch(i, { [b.dataset.l]: !i[b.dataset.l] }); return commit(); } pts.clear(); if (e.target.matches('input') || e.ctrlKey || e.shiftKey) sel.has(i.id) ? sel.delete(i.id) : sel.add(i.id); else if (e.detail < 2) sel = new Set(withGroup(i)); else return ask('Название слоя', { value: i.name }).then(n => { if (n) { patch(i, { name: n }); commit(); } }); ui(); };
   $('#file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
-  $('#room').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const a = { id: uid(), kind: 'room', name: f.name.replace(/\.[^.]+$/, '').slice(0, 30), canvas: toCanvas(await loadImage(f)) }; await storeAsset(a); setBg(a.id); } catch (x) { toast(x.message); } };
+  $('#room').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const a = { id: uid(), kind: 'room', name: f.name.replace(/\.[^.]+$/, '').slice(0, 30), canvas: toCanvas(await loadImage(f)) }; await storeAsset(a); setBg(a.id, { fmt: a.canvas.width >= a.canvas.height ? 'a4l' : 'a4', trim: true }); sideTab = 'sheet'; document.body.classList.remove('noside'); ui(); toast('Фон положен на A4. Подгоните его на вкладке «Лист»'); } catch (x) { toast(x.message); } };
   $('#proj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'loskutok') throw 0; if (!await ask('Открыть проект?', { text: 'Страницы на экране заменятся страницами из файла. Вещи в гардеробе останутся.', ok: 'Открыть' })) return; for (const a of d.assets) { const o = { id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, canvas: toCanvas(await loadImage(a.img)) }; o.sample ? putAsset(o) : await storeAsset(o); } await unpackState(d); switchLook(S.cur); toast('Проект открыт'); } catch (x) { console.error(x); toast('Это не файл проекта «Лоскутка»'); } };
   let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; document.body.classList.add('dragging'); } }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files); });
   addEventListener('paste', e => { if ($('#dlg').open) return; const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); pasteFiles(f); } else if (!e.target.matches?.('input')) pasteFiles([]); });
