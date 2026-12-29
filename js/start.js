@@ -2,7 +2,7 @@
 /* ---------- подсказки и окна ---------- */
 let hintT; function toast(t) { const h = $('#hint'); h.textContent = t; h.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('on'), 3200); }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function openDialog(html, cls = '') { const d = $('#dlg'); if (d.open) d.close(); d.className = cls; d.innerHTML = html; d.onclose = null; d.showModal(); return d; }
+function openDialog(html, cls = '') { const d = $('#dlg'); if (d.open) d.close(); d.className = cls; d.innerHTML = `<button class="x" title="Закрыть" aria-label="Закрыть">${icon('close')}</button>` + html; d.onclose = null; d.onclick = null; d.querySelector('.x').onclick = () => d.close(); d.showModal(); return d; }
 function ask(title, { text = '', value = null, ok = 'Готово', danger = false } = {}) {
   return new Promise(res => {
     const d = openDialog(`<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${value !== null ? `<input id="askIn" value="${esc(value)}">` : ''}<div class="row"><button data-no>Отмена</button><button class="${danger ? 'danger' : 'main'}" data-ok>${esc(ok)}</button></div>`); let r = null;
@@ -11,7 +11,7 @@ function ask(title, { text = '', value = null, ok = 'Готово', danger = fal
     if (value !== null) { $('#askIn').select(); $('#askIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes(); } }; }
   });
 }
-function choose(title, list) { return new Promise(res => { let r = null; const d = openDialog(`<h2>${esc(title)}</h2><div class="choices">${list.map((c, i) => `<button data-i2="${i}"><b>${esc(c[1])}</b>${c[2] ? `<small>${esc(c[2])}</small>` : ''}</button>`).join('')}</div>`); d.querySelectorAll('[data-i2]').forEach(b => b.onclick = () => { r = list[b.dataset.i2][0]; d.close(); }); d.onclose = () => res(r); }); }
+function choose(title, list) { return new Promise(res => { let r = null; const d = openDialog(`<h2>${esc(title)}</h2><div class="choices">${list.map((c, i) => `<button data-i2="${i}"><b>${esc(c[1])}</b>${c[2] ? `<small>${esc(c[2])}</small>` : ''}</button>`).join('')}</div>`); d.querySelectorAll('[data-i2]').forEach(b => b.onclick = () => { r = list[b.dataset.i2][0]; d.close(); }); d.onclick = e => { const q = d.getBoundingClientRect(); if (e.target === d && (e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom)) d.close(); }; d.onclose = () => res(r); }); }
 
 /* ---------- хранилище в браузере ---------- */
 let db = null, saveT = 0, saving = Promise.resolve(); const blobs = new WeakMap();
@@ -183,12 +183,13 @@ function bind() {
   new ResizeObserver(resize).observe($('#stage')); addEventListener('visibilitychange', () => { if (document.hidden && saveT) { clearTimeout(saveT); saving = saving.then(saveNow); } });
 }
 async function start() {
+  document.body.inert = true; // пока вещи загружаются, поле не реагирует на мышь
   bind(); db = await openDB(); let rows = [], st = null; if (db) try { rows = await tx('assets', 'readonly', s => s.getAll()); st = await tx('state', 'readonly', s => s.get('main')); } catch (e) { console.error(e); }
   const gone = new Set(rows.filter(r => r.gone).map(r => r.id));
   for (const s of SAMPLES) if (!gone.has(s.id)) putAsset({ id: s.id, kind: s.kind, name: s.name, box: s.box, sample: true, canvas: toCanvas(await loadImage(svgURL(s.svg, s.box)), 2400) });
   for (const r of rows) if (r.blob) try { putAsset({ id: r.id, kind: r.kind, name: r.name, canvas: toCanvas(await loadImage(r.blob)) }); } catch (e) { console.error(e); }
   if (st?.looks?.length) await unpackState(st).catch(console.error);
   if (!S.looks.length) { const d = assets.get('s-doll'), l = { id: uid(), name: 'Образ 1', bg: 'grid', items: [] }; if (d) l.items.push(newItem(d, 20 * d.canvas.width / d.canvas.height, 20, 10.5, 14.85, { locked: true })); S.looks = [l]; S.cur = l.id; }
-  if (!look()) S.cur = S.looks[0].id; resetHistory(); view.touched = false; resize(); if (!st) toast('Нажмите на вещь, чтобы надеть её на куклу');
+  if (!look()) S.cur = S.looks[0].id; resetHistory(); view.touched = false; resize(); document.body.inert = false; if (!st) toast('Нажмите на вещь, чтобы надеть её на куклу');
 }
-start();
+start().catch(e => { console.error(e); document.body.inert = false; toast('Не удалось загрузить сохранённое. Обновите страницу'); });
