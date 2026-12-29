@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Лоскуток — примерочная для бумажных кукол</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6l24-2-2 24-22-1z' fill='%23f2b632'/%3E%3Cpath d='M8 10l16-1-1 15-15-1z' fill='none' stroke='%2317332b' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><i></i><b>Лоскуток</b></div>
+  <div class="look"><select id="look" aria-label="Образ"></select><button data-act="lookMenu" data-i="edit" title="Действия с образом"></button></div>
+  <div class="bar">
+    <button data-act="undo" data-i="undo" title="Отменить (Ctrl+Z)"></button><button data-act="redo" data-i="redo" title="Повторить (Ctrl+Y)"></button>
+    <span class="sep"></span>
+    <button data-act="zoomOut" data-i="minus" title="Уменьшить"></button><button id="zoom" data-act="zoom100" title="Настоящий размер"></button><button data-act="zoomIn" data-i="plus" title="Увеличить"></button>
+    <button data-act="fit" data-i="fit" title="Уместить целиком"></button><button data-act="full" data-i="full" title="На весь экран"></button>
+  </div>
+  <button data-act="theme" data-i="sun" title="Светлая или тёмная тема"></button>
+  <button class="main" data-act="download"><span data-i="down"></span><em>Скачать</em></button>
+</header>
+
+<nav id="tools" aria-label="Инструменты">
+  <button data-mode="move" title="Сдвиг (V)"><span data-i="move"></span>Сдвиг</button>
+  <button data-mode="mesh" title="Сетка (G)"><span data-i="mesh"></span>Сетка</button>
+  <button data-mode="erase" title="Ластик (E)"><span data-i="erase"></span>Ластик</button>
+  <button data-mode="hand" title="Рука (H)"><span data-i="hand"></span>Рука</button>
+  <button id="wardBtn" data-act="wardrobe"><span data-i="shirt"></span>Вещи</button>
+  <button id="sideBtn" data-act="side"><span data-i="layers"></span>Панель</button>
+</nav>
+
+<aside id="wardrobe">
+  <div class="tabs" id="kinds"><button data-kind="cloth">Одежда</button><button data-kind="acc">Аксессуары</button><button data-kind="doll">Куклы</button></div>
+  <button class="add" data-act="upload"><span data-i="plus"></span>Добавить картинки</button>
+  <div id="grid"></div>
+  <div class="row pick"><button data-act="pickMode">Выбрать</button><button class="danger" data-act="pickDelete" hidden>Удалить</button></div>
+</aside>
+
+<main id="stage">
+  <canvas id="cv" tabindex="0" aria-label="Поле примерки"></canvas>
+  <div id="hint" role="status"></div>
+  <div id="drop">Отпустите картинки здесь</div>
+</main>
+
+<aside id="side">
+  <div class="tabs" id="sideTabs"><button data-tab="tool">Настройка</button><button data-tab="layers">Слои <small id="cnt"></small></button><button data-tab="sheet">Лист</button></div>
+
+  <section data-pane="tool">
+    <div data-for="none" class="note">Нажмите на вещь в гардеробе, и она появится на кукле. Потом выберите её на поле, чтобы настроить.</div>
+    <div data-for="hand" class="note">Тяните поле, чтобы двигать его. Колесо мыши или два пальца меняют масштаб. Пробел включает «Руку» на время.</div>
+
+    <div data-for="move">
+      <h3 id="selName"></h3>
+      <div class="size"><label>Ширина<input id="inW" inputmode="decimal"></label><label>Высота<input id="inH" inputmode="decimal"></label><span>см</span>
+        <button id="ratio" data-act="ratio" title="Ширина и высота меняются вместе"></button></div>
+      <p class="fact" id="fact"></p>
+      <div class="acts">
+        <button data-act="toTop" data-i="top" title="Выше всех"></button><button data-act="up" data-i="up1" title="На слой выше"></button><button data-act="down" data-i="dn1" title="На слой ниже"></button><button data-act="toBottom" data-i="bottom" title="Ниже всех"></button>
+        <button data-act="flip" data-i="flip" title="Отразить"></button><button data-act="copy" data-i="copy" title="Копия (Ctrl+D)"></button><button data-act="unrotate" data-i="straight" title="Убрать поворот"></button><button class="danger" data-act="remove" data-i="trash" title="Снять (Delete)"></button>
+      </div>
+      <label class="rng">Прозрачность<input type="range" id="opacity" min="10" max="100"><output></output></label>
+      <label class="sw"><input type="checkbox" id="tabsOn">Клапаны, чтобы одежда держалась</label>
+      <div id="tabsBox" class="sub">
+        <div class="chips"><label><input type="checkbox" data-tabopt="top">Сверху</label><label><input type="checkbox" data-tabopt="side">По бокам</label><label><input type="checkbox" data-tabopt="bottom">Снизу</label></div>
+        <label class="rng">Длина<input type="range" data-tabopt="len" min=".4" max="3" step=".1"><output></output></label>
+        <label class="rng">Ширина<input type="range" data-tabopt="wid" min=".5" max="4" step=".1"><output></output></label>
+        <label class="rng">От края<input type="range" data-tabopt="inset" min=".05" max=".45" step=".01"><output></output></label>
+        <label class="rng">Высота боковых<input type="range" data-tabopt="level" min=".05" max=".95" step=".01"><output></output></label>
+      </div>
+    </div>
+
+    <div data-for="mesh">
+      <h4>Что тянуть</h4>
+      <div class="seg" data-seg="grab"><button data-v="point">Точку</button><button data-v="row">Ряд</button><button data-v="col">Столбец</button><button data-v="brush">Кисть</button></div>
+      <h4>Как тянуть</h4>
+      <div class="seg" data-seg="soft"><button data-v="true">Мягко</button><button data-v="false">Точно</button></div>
+      <label class="rng">Радиус<input type="range" data-num="radius" min=".5" max="8" step=".1"><output></output></label>
+      <label class="sw"><input type="checkbox" data-set="mirror">Симметрия: левая и правая сторона вместе</label>
+      <h4>Густота сетки</h4>
+      <div class="seg" id="dens"><button data-d="4,5">Крупная</button><button data-d="7,9">Средняя</button><button data-d="11,14">Мелкая</button></div>
+      <div class="steps"><span>Столбцы</span><button data-act="colDn">−</button><b id="mc"></b><button data-act="colUp">+</button><span>Ряды</span><button data-act="rowDn">−</button><b id="mr"></b><button data-act="rowUp">+</button></div>
+      <h4 id="ptTitle"></h4>
+      <div class="acts text">
+        <button data-act="mNarrow">Уже</button><button data-act="mWide">Шире</button><button data-act="mShort">Короче</button><button data-act="mLong">Длиннее</button>
+        <button data-act="mSmooth">Сгладить</button><button data-act="mPin">Закрепить</button><button data-act="mAll">Все точки</button><button data-act="mRevert">Вернуть</button>
+      </div>
+      <label class="rng">Просвет вещи<input type="range" data-num="ghost" min="20" max="100"><output></output></label>
+      <label class="sw"><input type="checkbox" data-set="lines">Показывать линии сетки</label>
+      <label class="sw"><input type="checkbox" id="curve">Плавные изгибы ткани</label>
+      <div class="row"><button data-act="zoomItem">Приблизить вещь</button><button class="danger" data-act="mReset">Сбросить сетку</button></div>
+      <p class="note">Обведите точки рамкой, чтобы взять несколько. Shift добавляет точки, стрелки двигают их на 0,5 мм.</p>
+    </div>
+
+    <div data-for="erase">
+      <div class="seg" data-seg="eraseMode"><button data-v="erase">Стереть</button><button data-v="restore">Вернуть</button><button data-v="wand">По цвету</button></div>
+      <label class="rng" data-er="brush">Размер<input type="range" data-num="brush" min=".1" max="4" step=".1"><output></output></label>
+      <label class="rng" data-er="brush">Мягкий край<input type="range" data-num="feather" min="0" max="100"><output></output></label>
+      <label class="rng" data-er="wand">Допуск цвета<input type="range" data-num="tol" min="5" max="150"><output></output></label>
+      <div class="row"><button data-act="eraseReset">Вернуть всё стёртое</button></div>
+      <p class="note">«По цвету» убирает сплошное пятно одного цвета. Удобно для остатков белого фона.</p>
+    </div>
+  </section>
+
+  <section data-pane="layers">
+    <div class="acts" id="layBar"><button data-act="up" data-i="up1" title="Выше"></button><button data-act="down" data-i="dn1" title="Ниже"></button><button data-act="copy" data-i="copy" title="Копировать"></button><button class="danger" data-act="remove" data-i="trash" title="Удалить"></button></div>
+    <div class="row"><button data-act="group">Сгруппировать</button><button data-act="ungroup">Разделить</button><button data-act="toLook">В другой образ</button><button data-act="unselect">Снять выбор</button></div>
+    <ol id="layers"></ol>
+    <p class="note">Двойной щелчок по названию переименует слой.</p>
+  </section>
+
+  <section data-pane="sheet">
+    <label class="fld">Фон<select id="bg"></select></label>
+    <button data-act="roomPhoto" class="wide">Загрузить свою комнату</button>
+    <label class="fld">Рост куклы на печати, см<input id="dollH" inputmode="decimal"></label>
+    <button data-act="toggleDoll" class="wide" id="dollBtn"></button>
+    <label class="sw"><input type="checkbox" data-set="guides">Умные направляющие</label>
+    <label class="sw"><input type="checkbox" data-set="magnet">Магнит: ставить вещь по оси куклы</label>
+    <label class="sw"><input type="checkbox" data-set="contour">Линия вырезания на экране</label>
+    <label class="sw"><input type="checkbox" data-set="contourOut">Линия вырезания в файлах</label>
+    <label class="rng">Отступ линии<input type="range" data-num="offMm" min="0" max="8" step=".5"><output></output></label>
+    <label class="sw"><input type="checkbox" data-set="fast">Быстрый режим для слабого компьютера</label>
+    <div class="row"><button data-act="saveProject">Сохранить проект</button><button data-act="openProject">Открыть проект</button></div>
+    <div class="row"><button data-act="help">Как пользоваться</button><button class="danger" data-act="clear">Очистить поле</button></div>
+    <p class="note" id="saved"></p>
+  </section>
+</aside>
+
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="room" accept="image/*" hidden>
+<input type="file" id="proj" accept=".json,.loskut" hidden>
+<script src="js/art.js"></script>
+<script src="js/warp.js"></script>
+<script src="js/app.js"></script>
+<script src="js/export.js"></script>
+<script src="js/start.js"></script>
+</body>
+</html>
