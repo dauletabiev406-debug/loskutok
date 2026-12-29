@@ -80,7 +80,7 @@ function packPieces(P, pw, ph, m = .7, gap = .35) {
 function layoutDialog() {
   const o = { paper: PAPERS[look().bg] && look().bg !== 'grid' ? look().bg : 'a4', doll: false, all: false, ruler: true }; let P = [], n = 0;
   const D = openDialog(`<h2>Раскладка для печати</h2><div class="opts"><select id="lp">${Object.entries(PAPERS).filter(([k]) => k !== 'grid').map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
-    <label class="sw"><input type="checkbox" data-o="doll">Добавить куклу</label><label class="sw"><input type="checkbox" data-o="all">Вещи из всех образов</label><label class="sw"><input type="checkbox" data-o="ruler" checked>Линейка 5 см для проверки</label></div>
+    <label class="sw"><input type="checkbox" data-o="doll">Добавить куклу</label><label class="sw"><input type="checkbox" data-o="all">Вещи со всех страниц</label><label class="sw"><input type="checkbox" data-o="ruler" checked>Линейка 5 см для проверки</label></div>
     <p class="note" id="lw"></p><div class="pages"></div><p class="note">Вещи можно двигать, в том числе на другую страницу. Двойной щелчок поворачивает на 90°.</p>
     <div class="row"><button data-x="auto">Разложить заново</button><button data-x="close">Закрыть</button><button class="main" data-x="pdf">Скачать PDF</button></div>`, 'big');
   const box = D.querySelector('.pages'), size = () => PAPERS[o.paper].slice(1), pw = p => p.r ? p.h : p.w, ph = p => p.r ? p.w : p.h;
