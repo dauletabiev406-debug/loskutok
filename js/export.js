@@ -42,6 +42,11 @@ function renderScene({ doll: withDoll, area, white, room }) {
   x.scale(k, k); x.translate(-r.x, -r.y); if (room) x.drawImage(room, r.x, r.y, r.w, r.h);
   for (const { it, b } of list) drawItem(x, it, b); return { canvas: c, k, w: r.w, h: r.h };
 }
+/* Только выбранные вещи на прозрачном фоне: для копирования и сохранения */
+function renderPicked(L) {
+  const list = L.map(it => ({ it, b: bake(it) })), r = extent(list), k = Math.min(FULL, 4000 / Math.max(r.w, r.h)), c = mkCanvas(r.w * k, r.h * k), x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high'; x.scale(k, k); x.translate(-r.x, -r.y); for (const { it, b } of list) drawItem(x, it, b); return { canvas: c, k };
+}
 const sheetArea = () => { const p = paper(); return { x: 0, y: 0, w: p.w, h: p.h }; };
 const fname = s => `${look().name} — ${s}`;
 async function exportAs(what) {

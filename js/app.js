@@ -87,10 +87,10 @@ function aabb(list) {
   for (const it of list) for (const [a, b] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) { const p = world(it, a * it.w, b * it.h); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
-function hit(p) {
+function hit(p, locked) {
   const c = toCm(p), L = items();
   for (let k = L.length - 1; k >= 0; k--) {
-    const it = L[k]; if (it.hidden || it.locked) continue;
+    const it = L[k]; if (it.hidden || (it.locked && !locked)) continue;
     const q = local(it, c), b = baked(it); if (b.scan.at(q.x * b.w0 / it.w, q.y * b.h0 / it.h) > 30) return it;
   }
   return movable().find(it => { const q = local(it, c); return Math.abs(q.x) < it.w / 2 && Math.abs(q.y) < it.h / 2; }) || null;
@@ -394,6 +394,8 @@ addEventListener('keydown', e => {
   if (e.target.matches('input:not([type=range]):not([type=checkbox]),select') || $('#dlg').open) return;
   const c = e.ctrlKey || e.metaKey, k = e.code, go = f => { e.preventDefault(); f(); };
   if (c && k === 'KeyZ') return go(() => step(e.shiftKey ? 1 : -1)); if (c && k === 'KeyY') return go(() => step(1));
+  if (c && k === 'KeyC' && !String(getSelection()) && selected().length) return go(ACT.copyPic);
+  if (c && k === 'KeyX' && movable().length) return go(ACT.cut);
   if (c && k === 'KeyD') return go(ACT.copy); if (c && k === 'KeyG') return go(e.shiftKey ? ACT.ungroup : ACT.group);
   if (c && k === 'KeyA') return go(() => mode === 'mesh' ? ACT.mAll() : (sel = new Set(items().filter(i => !i.locked && !i.hidden).map(i => i.id)), ui())); if (c) return;
   if (k === 'Space' && !e.target.matches('button')) { e.preventDefault(); space = true; cv.style.cursor = 'grab'; return; }

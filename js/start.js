@@ -51,12 +51,47 @@ async function importFiles(files) {
 /* Вставка скопированной картинки: Ctrl+V или кнопка «Вставить» */
 let pasted = 0;
 const pasteName = f => /^(image|unknown|)$/i.test(f.name.replace(/\.[^.]+$/, '')) ? new File([f], `Вставка ${++pasted}.png`, { type: f.type }) : f;
-function pasteFiles(files) { const l = [...files].filter(f => f.type.startsWith('image/')); if (!l.length) return toast('В буфере нет картинки. Скопируйте её ещё раз'); return importFiles(l.map(pasteName)); }
+function pasteFiles(files) { const l = [...files].filter(f => f.type.startsWith('image/')); if (!l.length) return clip?.only ? pasteClip() : toast('В буфере нет картинки. Скопируйте её ещё раз'); return ours(l).then(y => y ? pasteClip() : importFiles(l.map(pasteName))); }
 async function pasteButton() {
+  if (clip?.only) return pasteClip();
   if (!navigator.clipboard?.read) return toast('Нажмите Ctrl+V, чтобы вставить картинку');
   let list; try { list = await navigator.clipboard.read(); } catch { return toast('Браузер не дал прочитать буфер. Нажмите Ctrl+V'); }
   const out = []; for (const i of list) { const t = i.types.find(t => t === 'image/png') || i.types.find(t => t.startsWith('image/')); if (t) out.push(new File([await i.getType(t)], 'image.png', { type: t })); }
   return out.length ? pasteFiles(out) : toast('Картинка не нашлась. Если вы копировали файл из папки, нажмите Ctrl+V');
+}
+/* Копирование: в буфер идёт PNG только выбранных вещей, а сам слой запоминается, чтобы вставить его здесь со всеми правками */
+let clip = null; // {items, look, w, h, only}: only значит, что в буфер системы записать не вышло
+async function copyPicked() {
+  const L = selected().filter(i => !i.hidden); if (!L.length) { toast('Сначала выберите вещь'); return false; }
+  const s = renderPicked(L); clip = { items: L.map(i => ({ ...i })), look: S.cur, w: s.canvas.width, h: s.canvas.height };
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(s.canvas) })]); toast(L.length > 1 ? `Скопировано вещей: ${L.length}` : `«${L[0].name}»: картинка скопирована`); }
+  catch { clip.only = true; toast('Скопировано, но вставить можно только здесь, в «Лоскутке»'); }
+  return true;
+}
+async function ours(files) { if (!clip || files.length !== 1) return false; try { const i = await loadImage(files[0]); return i.naturalWidth === clip.w && i.naturalHeight === clip.h; } catch { return false; } }
+function pasteClip() {
+  const L = clip.items.filter(i => assets.has(i.asset)); if (!L.length) return toast('Этой вещи уже нет в гардеробе'); if (items().length + L.length > MAX_ITEMS + 1) return toast(`В одном образе помещается ${MAX_ITEMS} вещей`);
+  const n = duplicate(L, clip.look === S.cur ? .6 : 0).map(i => ({ ...i, locked: false })); look().items.push(...n); clip = { ...clip, items: n, look: S.cur }; sel = new Set(n.map(i => i.id)); pts.clear(); if (mode === 'hand') setMode('move'); commit();
+}
+/* Меню по правой кнопке вместо меню браузера: тот видит всё поле как одну картинку */
+function closeMenu() { $('#menu').hidden = true; }
+function openMenu(x, y) {
+  const s = selected(), free = movable().length > 0, m = $('#menu'), row = (a, i, t, k = '') => `<button role="menuitem" data-act="${a}">${icon(i)}<span>${t}</span><kbd>${k}</kbd></button>`, hr = '<hr>';
+  m.innerHTML = (s.length ? row('copyPic', 'copy', 'Копировать картинку', 'Ctrl+C') : '') + row('paste', 'paste', 'Вставить', 'Ctrl+V') + (s.length ? row('savePic', 'down', 'Сохранить как PNG') : '')
+    + (free ? hr + row('copy', 'plus', 'Сделать копию рядом', 'Ctrl+D') + row('up', 'up1', 'На слой выше') + row('down', 'dn1', 'На слой ниже') + row('flip', 'flip', 'Отразить') : '')
+    + (s.length ? hr + row('toggleLock', free ? 'lock' : 'unlock', free ? 'Закрепить' : 'Снять замок') : hr + row('download', 'down', 'Скачать всё поле…')) + (free ? row('remove', 'trash', 'Снять с поля', 'Del') : '');
+  m.hidden = false; const r = m.getBoundingClientRect(); m.style.left = clamp(x, 6, Math.max(6, innerWidth - r.width - 6)) + 'px'; m.style.top = clamp(y, 6, Math.max(6, innerHeight - r.height - 6)) + 'px'; m.querySelector('button').focus({ preventScroll: true });
+}
+function bindMenu() {
+  const m = $('#menu');
+  cv.addEventListener('contextmenu', e => {
+    e.preventDefault(); if (e.pointerType === 'touch' && (mode !== 'move' || (drag && (drag.on || !['move', 'box'].includes(drag.type))))) return;
+    if (drag) cancelDrag(); ptr.clear(); const it = hit(pos(e), true);
+    if (it && !sel.has(it.id)) { sel = new Set(withGroup(it)); pts.clear(); } else if (!it && mode === 'move') sel.clear(); ui(); openMenu(e.clientX, e.clientY);
+  });
+  m.addEventListener('contextmenu', e => e.preventDefault()); m.addEventListener('click', closeMenu);
+  m.addEventListener('keydown', e => { const b = [...m.querySelectorAll('button')], i = b.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) b[(i + d + b.length) % b.length].focus(); else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); cv.focus(); } else return; e.preventDefault(); e.stopPropagation(); });
+  addEventListener('pointerdown', e => { if (!m.contains(e.target)) closeMenu(); }, true); addEventListener('wheel', e => { if (!m.contains(e.target)) closeMenu(); }, { capture: true, passive: true }); addEventListener('resize', closeMenu); addEventListener('blur', closeMenu);
 }
 function importDialog(f, left) {
   return new Promise(res => {
@@ -98,6 +133,9 @@ const ACT = {
   copy: need(() => { const m = movable(); if (items().length + m.length > MAX_ITEMS + 1) return toast(`В одном образе помещается ${MAX_ITEMS} вещей`); const n = duplicate(m, .6); look().items.push(...n); sel = new Set(n.map(i => i.id)); commit(); }),
   unrotate: need(() => { movable().forEach(i => patch(i, { rot: 0 })); commit(); }),
   remove: need(() => { const m = new Set(movable().map(i => i.id)); look().items = items().filter(i => !m.has(i.id)); sel.clear(); pts.clear(); commit(); }),
+  copyPic: () => copyPicked(), cut: async () => { if (await copyPicked()) ACT.remove(); },
+  savePic: async () => { const s = selected().filter(i => !i.hidden); if (!s.length) return; try { const r = renderPicked(s); saveBlob(await pngWithSize(r.canvas, r.k), (s.length > 1 ? 'вещи' : s[0].name) + '.png'); } catch (e) { toast('Не получилось сохранить файл: ' + e.message); } },
+  toggleLock: () => { const on = movable().length > 0; selected().forEach(i => patch(i, { locked: on })); commit(); },
   natural: need(() => { movable().forEach(i => patch(i, { w: i.h * natural(i) })); commit(); }),
   ratio: () => { S.set.ratio = !S.set.ratio; save(); ui(); },
   group: need(() => { if (movable().length < 2) return toast('Выберите хотя бы две вещи'); const g = uid(); movable().forEach(i => patch(i, { g })); commit(); }),
@@ -127,7 +165,7 @@ const ACT = {
     <p><b>3. Сдвиг.</b> Углы меняют размер, планки по сторонам растягивают, кружок сверху поворачивает. Точный размер вписывается в поля.</p>
     <p><b>4. Сетка.</b> «Точка» двигает одно место, «Ряд» и «Столбец» целую линию, «Кисть» подталкивает ткань. «Симметрия» повторяет правку на другой стороне. Закреплённые точки не сдвигаются.</p>
     <p><b>5. Печать.</b> Скачайте PDF и печатайте в масштабе 100 %. На раскладке есть линейка 5 см: проверьте её обычной линейкой.</p>
-    <p class="note">V, G, E, H: инструменты. Ctrl+Z и Ctrl+Y: отмена и возврат. Ctrl+D: копия. Ctrl+G: группа. Скобки [ и ]: размер кисти. Alt отключает прилипание.</p><div class="row"><button class="main" onclick="$('#dlg').close()">Понятно</button></div>`); },
+    <p class="note">V, G, E, H: инструменты. Ctrl+Z и Ctrl+Y: отмена и возврат. Ctrl+C и Ctrl+V: скопировать и вставить. Ctrl+D: копия рядом. Правая кнопка на вещи: меню. Ctrl+G: группа. Скобки [ и ]: размер кисти. Alt отключает прилипание.</p><div class="row"><button class="main" onclick="$('#dlg').close()">Понятно</button></div>`); },
 };
 
 /* ---------- интерфейс ---------- */
@@ -196,12 +234,12 @@ function bind() {
   $('#room').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const a = { id: uid(), kind: 'room', name: f.name.replace(/\.[^.]+$/, '').slice(0, 30), canvas: toCanvas(await loadImage(f)) }; await storeAsset(a); setBg(a.id); } catch (x) { toast(x.message); } };
   $('#proj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'loskutok') throw 0; if (!await ask('Открыть проект?', { text: 'Образы на экране заменятся образами из файла. Вещи в гардеробе останутся.', ok: 'Открыть' })) return; for (const a of d.assets) { const o = { id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, canvas: toCanvas(await loadImage(a.img)) }; o.sample ? putAsset(o) : await storeAsset(o); } await unpackState(d); switchLook(S.cur); toast('Проект открыт'); } catch (x) { console.error(x); toast('Это не файл проекта «Лоскутка»'); } };
   let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; document.body.classList.add('dragging'); } }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files); });
-  addEventListener('paste', e => { if ($('#dlg').open) return; const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); pasteFiles(f); } else if (!e.target.matches?.('input')) toast('В буфере нет картинки. Скопируйте её ещё раз'); });
+  addEventListener('paste', e => { if ($('#dlg').open) return; const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); pasteFiles(f); } else if (!e.target.matches?.('input')) pasteFiles([]); });
   new ResizeObserver(resize).observe($('#stage')); addEventListener('visibilitychange', () => { if (document.hidden && saveT) { clearTimeout(saveT); saving = saving.then(saveNow); } });
 }
 async function start() {
   document.body.inert = true; // пока вещи загружаются, поле не реагирует на мышь
-  bind(); db = await openDB(); let rows = [], st = null; if (db) try { rows = await tx('assets', 'readonly', s => s.getAll()); st = await tx('state', 'readonly', s => s.get('main')); } catch (e) { console.error(e); }
+  bind(); bindMenu(); db = await openDB(); let rows = [], st = null; if (db) try { rows = await tx('assets', 'readonly', s => s.getAll()); st = await tx('state', 'readonly', s => s.get('main')); } catch (e) { console.error(e); }
   const gone = new Set(rows.filter(r => r.gone).map(r => r.id));
   for (const s of SAMPLES) if (!gone.has(s.id)) putAsset({ id: s.id, kind: s.kind, name: s.name, box: s.box, sample: true, canvas: toCanvas(await loadImage(svgURL(s.svg, s.box)), 2400) });
   for (const r of rows) if (r.blob) try { putAsset({ id: r.id, kind: r.kind, name: r.name, pad: r.pad, canvas: toCanvas(await loadImage(r.blob)) }); } catch (e) { console.error(e); }
