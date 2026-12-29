@@ -48,6 +48,16 @@ async function importFiles(files) {
   for (let i = 0; i < q.length; i++) { const r = all || await importDialog(q[i], q.length - i); if (!r) continue; if (r.all) all = r; const o = all && !r.once ? { ...r, name: q[i].name, cut: !hasAlpha(q[i].src) && (r.cut || r.auto) } : r; const c = trimCanvas(o.cut ? removeBackground(q[i].src, o.tol, o.holes) : q[i].src); r.once = false; if (!c) { toast(`«${o.name}»: после удаления фона ничего не осталось`); continue; } const a = { id: uid(), kind: o.kind, name: o.name || 'Без названия', canvas: c, pad: { w: q[i].src.width / c.width, h: q[i].src.height / c.height } }; await storeAsset(a); kind = a.kind; if (a.kind === 'doll' || q.length === 1) wear(a); }
   ui();
 }
+/* Вставка скопированной картинки: Ctrl+V или кнопка «Вставить» */
+let pasted = 0;
+const pasteName = f => /^(image|unknown|)$/i.test(f.name.replace(/\.[^.]+$/, '')) ? new File([f], `Вставка ${++pasted}.png`, { type: f.type }) : f;
+function pasteFiles(files) { const l = [...files].filter(f => f.type.startsWith('image/')); if (!l.length) return toast('В буфере нет картинки. Скопируйте её ещё раз'); return importFiles(l.map(pasteName)); }
+async function pasteButton() {
+  if (!navigator.clipboard?.read) return toast('Нажмите Ctrl+V, чтобы вставить картинку');
+  let list; try { list = await navigator.clipboard.read(); } catch { return toast('Браузер не дал прочитать буфер. Нажмите Ctrl+V'); }
+  const out = []; for (const i of list) { const t = i.types.find(t => t === 'image/png') || i.types.find(t => t.startsWith('image/')); if (t) out.push(new File([await i.getType(t)], 'image.png', { type: t })); }
+  return out.length ? pasteFiles(out) : toast('Картинка не нашлась. Если вы копировали файл из папки, нажмите Ctrl+V');
+}
 function importDialog(f, left) {
   return new Promise(res => {
     const clean = hasAlpha(f.src); let r = null, t;
@@ -80,7 +90,7 @@ const ACT = {
   full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => toast('Здесь полный экран недоступен')),
   theme: () => { S.set.theme = S.set.theme === 'dark' ? 'light' : 'dark'; save(); ui(); },
   wardrobe: () => document.body.classList.toggle('ward'), side: () => { document.body.classList.toggle('noside'); },
-  upload: () => $('#file').click(), roomPhoto: () => $('#room').click(),
+  upload: () => $('#file').click(), paste: pasteButton, roomPhoto: () => $('#room').click(),
   pickMode: () => { picking = picking ? null : new Set(); ui(); },
   pickDelete: async () => { if (!picking?.size) return; const n = picking.size, ids = new Set(picking); if (!await ask(`Удалить из гардероба: ${n}?`, { text: 'Эти вещи исчезнут и из всех образов. Отменить это нельзя.', ok: 'Удалить', danger: true })) return; for (const id of ids) { assets.delete(id); bakeCache.clear(); if (db) await tx('assets', 'readwrite', s => s.put({ id, gone: true })); } for (const l of S.looks) l.items = l.items.filter(i => !ids.has(i.asset)); sel.clear(); picking = null; resetHistory(); save(); },
   toTop: need(() => reorder('top')), toBottom: need(() => reorder('bottom')), up: need(() => reorder(1)), down: need(() => reorder(-1)),
@@ -112,7 +122,7 @@ const ACT = {
   saveProject: async () => { toast('Собираю проект…'); const u = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }), d = await packState(); for (const l of d.looks) for (const i of l.items) if (i.erase) i.erase = await u(i.erase); d.assets = []; for (const a of assets.values()) d.assets.push({ id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, img: await u(await canvasBlob(a.canvas)) }); saveBlob(new Blob([JSON.stringify({ app: 'loskutok', v: 1, ...d })], { type: 'application/json' }), 'Мой проект.loskut'); },
   openProject: () => $('#proj').click(),
   help: () => { openDialog(`<h2>Как пользоваться</h2>
-    <p><b>1. Загрузите своё.</b> «Добавить картинки» или просто перетащите файлы на поле. Картинки с прозрачным фоном берутся как есть, у остальных фон можно убрать сразу.</p>
+    <p><b>1. Загрузите своё.</b> «Добавить картинки» или просто перетащите файлы на поле. Скопированную картинку можно вставить: Ctrl+V или кнопка «Вставить». Картинки с прозрачным фоном берутся как есть, у остальных фон можно убрать сразу.</p>
     <p><b>2. Впишите рост куклы</b> на вкладке «Лист». От него считаются все сантиметры.</p>
     <p><b>3. Сдвиг.</b> Углы меняют размер, планки по сторонам растягивают, кружок сверху поворачивает. Точный размер вписывается в поля.</p>
     <p><b>4. Сетка.</b> «Точка» двигает одно место, «Ряд» и «Столбец» целую линию, «Кисть» подталкивает ткань. «Симметрия» повторяет правку на другой стороне. Закреплённые точки не сдвигаются.</p>
@@ -186,7 +196,7 @@ function bind() {
   $('#room').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const a = { id: uid(), kind: 'room', name: f.name.replace(/\.[^.]+$/, '').slice(0, 30), canvas: toCanvas(await loadImage(f)) }; await storeAsset(a); setBg(a.id); } catch (x) { toast(x.message); } };
   $('#proj').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'loskutok') throw 0; if (!await ask('Открыть проект?', { text: 'Образы на экране заменятся образами из файла. Вещи в гардеробе останутся.', ok: 'Открыть' })) return; for (const a of d.assets) { const o = { id: a.id, kind: a.kind, name: a.name, box: a.box, pad: a.pad, sample: a.sample, canvas: toCanvas(await loadImage(a.img)) }; o.sample ? putAsset(o) : await storeAsset(o); } await unpackState(d); switchLook(S.cur); toast('Проект открыт'); } catch (x) { console.error(x); toast('Это не файл проекта «Лоскутка»'); } };
   let depth = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; document.body.classList.add('dragging'); } }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dragging'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files); });
-  addEventListener('paste', e => { if (e.clipboardData?.files.length) importFiles(e.clipboardData.files); });
+  addEventListener('paste', e => { if ($('#dlg').open) return; const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); pasteFiles(f); } else if (!e.target.matches?.('input')) toast('В буфере нет картинки. Скопируйте её ещё раз'); });
   new ResizeObserver(resize).observe($('#stage')); addEventListener('visibilitychange', () => { if (document.hidden && saveT) { clearTimeout(saveT); saving = saving.then(saveNow); } });
 }
 async function start() {

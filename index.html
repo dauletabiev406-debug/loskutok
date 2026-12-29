@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Лоскуток — примерочная для бумажных кукол</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 6l24-2-2 24-22-1z' fill='%23f2b632'/%3E%3Cpath d='M8 10l16-1-1 15-15-1z' fill='none' stroke='%2317332b' stroke-width='2' stroke-dasharray='3 2'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header>
@@ -33,6 +33,7 @@
 <aside id="wardrobe">
   <div class="tabs" id="kinds"><button data-kind="cloth">Одежда</button><button data-kind="acc">Аксессуары</button><button data-kind="doll">Куклы</button></div>
   <button class="add" data-act="upload"><span data-i="plus"></span>Добавить картинки</button>
+  <button class="paste" data-act="paste" title="Вставить скопированную картинку (Ctrl+V)"><span data-i="paste"></span>Вставить</button>
   <div id="grid"></div>
   <div class="row pick"><button data-act="pickMode">Выбрать</button><button class="danger" data-act="pickDelete" hidden>Удалить</button></div>
 </aside>
@@ -133,10 +134,10 @@
 <input type="file" id="file" accept="image/*" multiple hidden>
 <input type="file" id="room" accept="image/*" hidden>
 <input type="file" id="proj" accept=".json,.loskut" hidden>
-<script src="js/art.js?v=3"></script>
-<script src="js/warp.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
-<script src="js/export.js?v=3"></script>
-<script src="js/start.js?v=3"></script>
+<script src="js/art.js?v=4"></script>
+<script src="js/warp.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script src="js/export.js?v=4"></script>
+<script src="js/start.js?v=4"></script>
 </body>
 </html>
